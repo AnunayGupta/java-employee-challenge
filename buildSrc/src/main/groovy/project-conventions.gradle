@@ -1,6 +1,7 @@
 plugins {
     id 'java'
     id 'org.springframework.boot'
+    id 'io.spring.dependency-management'  // ADD THIS
     id 'com.diffplug.spotless'
 }
 
@@ -24,17 +25,50 @@ configurations {
 }
 
 dependencies {
-    implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     implementation 'org.springframework.boot:spring-boot-starter-web'
 
     compileOnly 'org.projectlombok:lombok'
 
-    annotationProcessor platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
     annotationProcessor 'org.projectlombok:lombok'
 }
 
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'e2e'
+    }
+}
+
+tasks.register('e2eTest', Test) {
+    useJUnitPlatform {
+        includeTags 'e2e'
+    }
+    description = 'Runs end-to-end tests'
+    group = 'verification'
+
+    doFirst {
+        // Start the mock server
+        def serverProcess = new ProcessBuilder()
+            .command('./gradlew', 'server:bootRun')
+            .directory(project.rootDir)
+            .redirectErrorStream(true)
+            .start()
+
+        // Store process reference for cleanup
+        project.ext.serverProcess = serverProcess
+
+        // Wait for server to be ready
+        println 'Starting mock server...'
+        sleep(10000)
+    }
+
+    doLast {
+        // Stop the mock server
+        if (project.ext.has('serverProcess')) {
+            println 'Stopping mock server...'
+            project.ext.serverProcess.destroy()
+            project.ext.serverProcess.waitFor()
+        }
+    }
 }
 
 spotless {
